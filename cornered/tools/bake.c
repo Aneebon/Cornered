@@ -1,0 +1,50 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <pthread.h>
+#include <stdint.h>
+typedef struct{float x,y,z;}v3; typedef unsigned u32;
+static inline v3 V(float x,float y,float z){v3 r={x,y,z};return r;} static inline v3 sub(v3 a,v3 b){return V(a.x-b.x,a.y-b.y,a.z-b.z);} static inline v3 add(v3 a,v3 b){return V(a.x+b.x,a.y+b.y,a.z+b.z);} static inline v3 mul(v3 a,float k){return V(a.x*k,a.y*k,a.z*k);} static inline float dot(v3 a,v3 b){return a.x*b.x+a.y*b.y+a.z*b.z;} static inline v3 cross(v3 a,v3 b){return V(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x);} static inline v3 unit(v3 a){float l=sqrtf(dot(a,a));return mul(a,1/(l>1e-12f?l:1));}
+u32 H[12],*I,*T;v3*P_,*S,*SN;float*lm,*alb,*lamp,amb[3];uint8_t*A;u32 nV,nS,nT,nL,nX,nC,nP,W_,H_,nR,nWin,GW,GH;float*win;int16_t*who;int8_t*chan;int16_t*AW;float*FD,*F0,*F1,*AF;
+typedef struct{float lo[3],hi[3];int a,b;}node;node*N;int nn=0;int*O_;float*cen;v3*E0,*E1,*E2;
+static void bound(node*n,int s,int e){for(int k=0;k<3;k++){n->lo[k]=1e9;n->hi[k]=-1e9;}for(int i=s;i<e;i++)for(int c=0;c<3;c++){float*p=(float*)&P_[I[O_[i]*3+c]];for(int k=0;k<3;k++){if(p[k]<n->lo[k])n->lo[k]=p[k];if(p[k]>n->hi[k])n->hi[k]=p[k];}}}
+static int build(int s,int e){int id=nn++;node*n=&N[id];bound(n,s,e);if(e-s<=4){n->a=-1-s;n->b=e-s;return id;}
+  float best=1e30,bp=0;int ba=-1;for(int k=0;k<3;k++){float lo=1e9,hi=-1e9;for(int i=s;i<e;i++){float c=cen[O_[i]*3+k];if(c<lo)lo=c;if(c>hi)hi=c;}if(hi-lo<1e-6f)continue;
+    enum{B=16};int cnt[B]={0};float bl[B][6];for(int b=0;b<B;b++)for(int j=0;j<3;j++){bl[b][j]=1e9;bl[b][j+3]=-1e9;}
+    for(int i=s;i<e;i++){int b=(int)((cen[O_[i]*3+k]-lo)/(hi-lo)*B);if(b>B-1)b=B-1;cnt[b]++;for(int c=0;c<3;c++){float*p=(float*)&P_[I[O_[i]*3+c]];for(int j=0;j<3;j++){if(p[j]<bl[b][j])bl[b][j]=p[j];if(p[j]>bl[b][j+3])bl[b][j+3]=p[j];}}}
+    for(int c=1;c<B;c++){float q[2][6];int m[2]={0,0};for(int g=0;g<2;g++)for(int j=0;j<3;j++){q[g][j]=1e9;q[g][j+3]=-1e9;}for(int b=0;b<B;b++){int g=b>=c;if(!cnt[b])continue;m[g]+=cnt[b];for(int j=0;j<3;j++){if(bl[b][j]<q[g][j])q[g][j]=bl[b][j];if(bl[b][j+3]>q[g][j+3])q[g][j+3]=bl[b][j+3];}}if(!m[0]||!m[1])continue;float cost=0;for(int g=0;g<2;g++){float a=q[g][3]-q[g][0],b=q[g][4]-q[g][1],d=q[g][5]-q[g][2];cost+=m[g]*(a*b+b*d+a*d);}if(cost<best){best=cost;ba=k;bp=lo+(hi-lo)*c/B;}}}
+  int m;if(ba<0)m=(s+e)/2;else{int i=s,j=e-1;while(i<=j){if(cen[O_[i]*3+ba]<bp)i++;else{int t=O_[i];O_[i]=O_[j];O_[j--]=t;}}m=i;if(m==s||m==e)m=(s+e)/2;}
+  int a=build(s,m),b=build(m,e);N[id].a=a;N[id].b=b;return id;}
+// nearest hit (any=0) or any hit before tmax
+static int trace(v3 o,v3 d,float*tm,float*uu,float*vv,int any){int st[64],sp=0,hit=-1;st[sp++]=0;float ix=1/(fabsf(d.x)<1e-9f?1e-9f:d.x),iy=1/(fabsf(d.y)<1e-9f?1e-9f:d.y),iz=1/(fabsf(d.z)<1e-9f?1e-9f:d.z);
+  while(sp){node*n=&N[st[--sp]];float a=(n->lo[0]-o.x)*ix,b=(n->hi[0]-o.x)*ix,t0=fminf(a,b),t1=fmaxf(a,b);a=(n->lo[1]-o.y)*iy;b=(n->hi[1]-o.y)*iy;t0=fmaxf(t0,fminf(a,b));t1=fminf(t1,fmaxf(a,b));a=(n->lo[2]-o.z)*iz;b=(n->hi[2]-o.z)*iz;t0=fmaxf(t0,fminf(a,b));t1=fminf(t1,fmaxf(a,b));if(t1<fmaxf(t0,0)||t0>*tm)continue;
+    if(n->a<0){int s=-1-n->a;for(int i=s;i<s+n->b;i++){v3 e1=E1[i],e2=E2[i],p=cross(d,e2);float det=dot(e1,p);if(fabsf(det)<1e-12f)continue;float inv=1/det;v3 q=sub(o,E0[i]);float u=dot(q,p)*inv;if(u<0||u>1)continue;v3 r=cross(q,e1);float v=dot(d,r)*inv;if(v<0||u+v>1)continue;float t=dot(e2,r)*inv;if(t>1e-4f&&t<*tm){*tm=t;hit=i;*uu=u;*vv=v;if(any)return i;}}}
+    else{float dn=((float*)&d)[0];(void)dn;node*l=&N[n->a],*r=&N[n->b];float cl=0,cr=0;cl=(l->lo[0]+l->hi[0]-2*o.x)*d.x+(l->lo[1]+l->hi[1]-2*o.y)*d.y+(l->lo[2]+l->hi[2]-2*o.z)*d.z;cr=(r->lo[0]+r->hi[0]-2*o.x)*d.x+(r->lo[1]+r->hi[1]-2*o.y)*d.y+(r->lo[2]+r->hi[2]-2*o.z)*d.z;if(cl<cr){st[sp++]=n->b;st[sp++]=n->a;}else{st[sp++]=n->a;st[sp++]=n->b;}}}
+  return hit;}
+static inline float rnd(uint64_t*s){*s^=*s<<13;*s^=*s>>7;*s^=*s<<17;return (float)((*s>>40)*(1.0/16777216.0));}
+float*D,*G0,*G1,*DD,*GD,*AT;/* direct rgb, indirect rgb in/out, direct dir, indirect dir, atlas light */ int NG=96,NLs=32,phase;
+static inline int cellof(v3 p,v3 n){int x=(int)floorf(p.x+n.x*.3f),z=(int)floorf(p.z+n.z*.3f);if(x<0)x=0;if(z<0)z=0;if(x>=(int)GW)x=GW-1;if(z>=(int)GH)z=GH-1;return z*GW+x;}
+static const float MOON[3]={1.9f,2.7f,3.9f},SKY[3]={.42f,.62f,.95f};
+static void moon(u32 r,uint64_t*s,v3 n,v3 p,float*o,float*q){for(u32 w=0;w<nWin;w++){float*L=win+w*11;v3 c=V(L[0],L[1],L[2]),m=V(L[3],L[4],L[5]),t=V(fabsf(L[5]),0,fabsf(L[3])),d0=sub(p,c);float dn=dot(d0,m);if(dn<.004f||dot(d0,d0)>196)continue;v3 M=V(L[8],L[9],L[10]);
+    v3 a=unit(cross(M,V(0,1,0))),b=cross(a,M);
+    for(int k=0;k<12;k++){float x=(rnd(s)-.5f)*.026f,y=(rnd(s)-.5f)*.026f;v3 u=unit(add(M,add(mul(a,x),mul(b,y))));float nd=dot(u,n);if(nd<=.01f)continue;float tt=-dn/dot(u,m);if(tt<=0)continue;v3 h=sub(add(p,mul(u,tt)),c);if(fabsf(dot(h,t))>L[6]-.02f||fabsf(h.y)>L[7]-.02f)continue;float tm=tt-.004f,xx,yy;if(tm>0&&trace(p,u,&tm,&xx,&yy,1)>=0)continue;float e=nd/12;for(int m2=0;m2<3;m2++)o[m2]+=MOON[m2]*e;float g=e*2.7f;q[0]+=u.x*g;q[1]+=u.y*g;q[2]+=u.z*g;}
+    for(int k=0;k<10;k++){v3 h=add(c,add(mul(t,(rnd(s)*2-1)*L[6]),V(0,(rnd(s)*2-1)*L[7],0))),d=sub(h,p);float d2=dot(d,d),ds=sqrtf(d2);v3 u=mul(d,1/ds);float nd=dot(u,n),nl=-dot(u,m);if(nd<=.01f||nl<=.01f)continue;float tm=ds-.01f,xx,yy;if(trace(p,u,&tm,&xx,&yy,1)>=0)continue;float e=nd*nl/(d2+.1f)*(4*L[6]*L[7])/10;for(int m2=0;m2<3;m2++)o[m2]+=SKY[m2]*e;float g=e*.62f;q[0]+=u.x*g;q[1]+=u.y*g;q[2]+=u.z*g;}}}
+static void direct(u32 r,uint64_t*s){v3 n=SN[r],p=add(S[r],mul(n,.012f));int ce=cellof(S[r],n);moon(r,s,n,p,D+r*3,DD+r*3);float*o=D+r*3,*q=DD+r*3;for(u32 l=0;l<nL;l++){float*L=lamp+l*9;v3 c=V(L[0],L[1],L[2]),d0=sub(c,p);if(dot(d0,d0)>121)continue;float j=rnd(s),W0=0;
+    for(int k=0;k<NLs;k++){float a=((k+j)/NLs-.5f)*1.0f,b=(rnd(s)-.5f)*.13f;v3 t=add(c,V(L[7]*a+L[8]*b,0,L[8]*a+L[7]*b));v3 d=sub(t,p);float d2=dot(d,d);if(d2>121)continue;float ds=sqrtf(d2),nd=dot(d,n)/ds;if(nd<=.01f)continue;v3 u=mul(d,1/ds);float tm=ds-.03f,x,y;if(trace(p,u,&tm,&x,&y,1)>=0)continue;float f=1-d2/121,e=L[6]*nd/(d2+.7f)*f*f/NLs;o[0]+=L[3]*e;o[1]+=L[4]*e;o[2]+=L[5]*e;float w=e*(L[3]*.3f+L[4]*.5f+L[5]*.2f);q[0]+=u.x*w;q[1]+=u.y*w;q[2]+=u.z*w;W0+=w;}if(who[chan[l]*GW*GH+ce]==(int)l)FD[r*3+chan[l]]+=W0;}}
+static void gather(u32 r,uint64_t*s,int last){v3 n=SN[r],p=add(S[r],mul(n,.012f)),t=unit(fabsf(n.y)>.9f?cross(n,V(1,0,0)):cross(n,V(0,1,0))),b=cross(n,t);float o[3]={0,0,0},q[3]={0,0,0},ff[3]={0,0,0};int ce=cellof(S[r],n);int ng=r>=nX+nC?NG*4:r>=nX?NG*2:NG;float j1=rnd(s),j2=rnd(s);
+  for(int k=0;k<ng;k++){float u=fmodf((k+.5f)/ng+j1,1),v=fmodf(k*.61803398875f+j2,1),rr=sqrtf(u),th=6.2831853f*v;v3 d=add(add(mul(t,rr*cosf(th)),mul(b,rr*sinf(th))),mul(n,sqrtf(1-u)));float tm=60,x=0,y=0;int h=trace(p,d,&tm,&x,&y,0);if(h<0)continue;int tr=O_[h];float c[3],fr[3];int hc;u32*ix=I+tr*3;
+    if(ix[0]<nS){float a=(lm[ix[0]*2]*(1-x-y)+lm[ix[1]*2]*x+lm[ix[2]*2]*y)*W_,e=(lm[ix[0]*2+1]*(1-x-y)+lm[ix[1]*2+1]*x+lm[ix[2]*2+1]*y)*H_;int i=(int)a,g=(int)e;if(i<0)i=0;if(i>=(int)W_)i=W_-1;if(g<0)g=0;if(g>=(int)H_)g=H_-1;float*z=AT+(g*W_+i)*3;c[0]=z[0];c[1]=z[1];c[2]=z[2];float*y2=AF+(g*W_+i)*3;fr[0]=y2[0];fr[1]=y2[1];fr[2]=y2[2];hc=AW[g*W_+i];}
+    else{hc=cellof(P_[ix[0]],SN[nX+ix[0]-nS]);for(int m=0;m<3;m++){c[m]=0;fr[m]=0;for(int g=0;g<3;g++){u32 id=nX+ix[g]-nS;float ww=(g==0?1-x-y:g==1?x:y);c[m]+=(D[id*3+m]+G0[id*3+m])*ww;fr[m]+=(FD[id*3+m]+F0[id*3+m])*ww;}}}
+    float*al=alb+A[tr]*3,ao=tm<1.3f?tm/1.3f:1,w=0,w1=0;for(int m=0;m<3;m++){w1+=c[m]*al[m]*(m==1?.5f:m==0?.3f:.2f);float z=c[m]*al[m]+amb[m]*1.25f*ao;o[m]+=z;w+=z*(m==1?.5f:m==0?.3f:.2f);}q[0]+=d.x*w;q[1]+=d.y*w;q[2]+=d.z*w;float lu=c[0]*.3f+c[1]*.5f+c[2]*.2f;if(lu>1e-7f)for(int m=0;m<3;m++){int k0=who[m*GW*GH+ce];if(k0>=0&&k0==who[m*GW*GH+hc])ff[m]+=w1*fr[m]/lu;}}
+  for(int m=0;m<3;m++){F1[r*3+m]=ff[m]/ng;G1[r*3+m]=o[m]/ng;if(last)GD[r*3+m]=q[m]/ng;}}
+static u32 cur;static pthread_mutex_t mx=PTHREAD_MUTEX_INITIALIZER;
+static void*work(void*_){for(;;){pthread_mutex_lock(&mx);u32 a=cur;cur+=2048;pthread_mutex_unlock(&mx);if(a>=nR)return 0;u32 e=a+2048<nR?a+2048:nR;for(u32 r=a;r<e;r++){uint64_t s=(r+1)*0x9E3779B97F4A7C15ull+phase*7919;rnd(&s);rnd(&s);if(!phase)direct(r,&s);else gather(r,&s,phase==4);}}}
+static void run(void){cur=0;pthread_t t[2];for(int i=0;i<2;i++)pthread_create(&t[i],0,work,0);for(int i=0;i<2;i++)pthread_join(t[i],0);}
+static void fill(void){memset(AT,0,W_*H_*12);for(u32 i=0;i<nX;i++)for(int m=0;m<3;m++){AT[T[i]*3+m]=D[i*3+m]+G0[i*3+m];AF[T[i]*3+m]=FD[i*3+m]+F0[i*3+m];}}
+#define RD(p,n) do{p=malloc((size_t)(n)*sizeof*(p));if(fread(p,sizeof*(p),n,f)!=(size_t)(n))return 2;}while(0)
+int main(int c,char**v){FILE*f=fopen(v[1],"rb");if(c>3)NG=atoi(v[3]);if(fread(H,4,12,f)!=12)return 1;nV=H[0];nS=H[1];nT=H[2];nL=H[3];nX=H[4];nC=H[5];nP=H[6];W_=H[7];H_=H[8];nWin=H[9];GW=H[10];GH=H[11];nR=nX+nC+nP;RD(P_,nV);RD(lm,nS*2);RD(I,nT*3);RD(A,nT);RD(alb,768);RD(lamp,nL*9);if(fread(amb,4,3,f)!=3)return 3;RD(win,nWin*11+0);RD(who,3*GW*GH);RD(chan,nL);RD(T,nX);RD(S,nR);RD(SN,nR);fclose(f);
+  O_=malloc(nT*4);cen=malloc(nT*12);int m=0;for(u32 i=0;i<nT;i++){for(int k=0;k<3;k++)cen[i*3+k]=(((float*)&P_[I[i*3]])[k]+((float*)&P_[I[i*3+1]])[k]+((float*)&P_[I[i*3+2]])[k])/3;if(A[i]!=255)O_[m++]=i;}N=malloc(sizeof(node)*m*2);build(0,m);E0=malloc(m*12);E1=malloc(m*12);E2=malloc(m*12);for(int i=0;i<m;i++){v3 a=P_[I[O_[i]*3]];E0[i]=a;E1[i]=sub(P_[I[O_[i]*3+1]],a);E2[i]=sub(P_[I[O_[i]*3+2]],a);}
+  D=calloc(nR,12);G0=calloc(nR,12);G1=calloc(nR,12);DD=calloc(nR,12);GD=calloc(nR,12);AT=calloc(W_*H_,12);AF=calloc(W_*H_,12);FD=calloc(nR,12);F0=calloc(nR,12);F1=calloc(nR,12);AW=calloc(W_*H_,2);for(u32 i=0;i<nX;i++)AW[T[i]]=cellof(S[i],SN[i]);
+  phase=0;run();fprintf(stderr,"direct done\n");for(phase=1;phase<=4;phase++){fill();run();float*t=G0;G0=G1;G1=t;t=F0;F0=F1;F1=t;fprintf(stderr,"bounce %d\n",phase);}
+  f=fopen(v[2],"wb");fwrite(D,12,nR,f);fwrite(G0,12,nR,f);fwrite(DD,12,nR,f);fwrite(GD,12,nR,f);fwrite(FD,12,nR,f);fwrite(F0,12,nR,f);fclose(f);return 0;}
