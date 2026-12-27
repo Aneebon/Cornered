@@ -1,0 +1,100 @@
+{
+ "KIND": {
+  "patrol": {
+   "hp": 100,
+   "pace": 1,
+   "sight": 1,
+   "hear": 1,
+   "mag": 12,
+   "spare": 24,
+   "load": 2.1,
+   "keep": 7.5,
+   "turn": 4.6,
+   "burst": 3
+  },
+  "guard": {
+   "hp": 100,
+   "pace": 1,
+   "sight": 1,
+   "hear": 1,
+   "mag": 12,
+   "spare": 36,
+   "load": 2.1,
+   "keep": 8.5,
+   "turn": 4.4,
+   "burst": 4
+  },
+  "heavy": {
+   "hp": 190,
+   "pace": 0.8,
+   "sight": 1,
+   "hear": 1,
+   "mag": 16,
+   "spare": 48,
+   "load": 2.9,
+   "keep": 6,
+   "turn": 3,
+   "burst": 4
+  },
+  "rusher": {
+   "hp": 115,
+   "pace": 1.2,
+   "sight": 1,
+   "hear": 1,
+   "mag": 5,
+   "spare": 10,
+   "load": 2.6,
+   "keep": 3,
+   "turn": 4.8,
+   "burst": 99
+  },
+  "marksman": {
+   "hp": 85,
+   "pace": 0.95,
+   "sight": 1.55,
+   "hear": 1,
+   "mag": 5,
+   "spare": 15,
+   "load": 2.8,
+   "keep": 16,
+   "turn": 3.6,
+   "burst": 99
+  },
+  "dummy": {
+   "hp": 100,
+   "pace": 1,
+   "sight": 0,
+   "hear": 0,
+   "mag": 12,
+   "spare": 0,
+   "load": 2,
+   "keep": 0,
+   "turn": 1.6,
+   "burst": 99
+  },
+  "dog": {
+   "hp": 42,
+   "pace": 1,
+   "sight": 0.62,
+   "hear": 1.9,
+   "mag": 0,
+   "spare": 0,
+   "load": 0,
+   "keep": 0,
+   "turn": 9,
+   "burst": 99
+  }
+ },
+ "GAIT": {
+  "go": 10,
+  "brake": 11,
+  "side": 3,
+  "back": 2.4,
+  "dash": 4.1,
+  "dog": 1.7
+ },
+ "CALL": 2,
+ "BUTT": {
+  "reach": 1.35
+ }
+}

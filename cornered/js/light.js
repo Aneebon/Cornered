@@ -3,7 +3,7 @@
 import * as THREE from '../lib/three.module.min.js';
 
 const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), V4 = () => new THREE.Vector4(), V3 = () => new THREE.Vector3(), N6 = f => Array.from({ length: 6 }, f);
-export const DYN = { uShT: { value: null }, uShM: { value: N6(() => new THREE.Matrix4()) }, uShL: { value: N6(V4) }, uShC: { value: N6(V3) }, uShA: { value: N6(V4) }, uShK: { value: [0, 0, 0, 0, 0, 0] }, uShO: { value: [0, 0, 0, 0, 0, 0] }, uFeet: { value: Array.from({ length: 12 }, V4) }, uDim: { value: null }, uGrid: { value: new THREE.Vector2(1, 1) }, uRf: { value: null }, uRfOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uCutOn: { value: 1 }, uDet: { value: null } };
+export const DYN = { uShT: { value: null }, uShM: { value: N6(() => new THREE.Matrix4()) }, uShL: { value: N6(V4) }, uShC: { value: N6(V3) }, uShA: { value: N6(V4) }, uShK: { value: [0, 0, 0, 0, 0, 0] }, uShO: { value: [0, 0, 0, 0, 0, 0] }, uBody: { value: Array.from({ length: 4 }, V4) }, uCapA: { value: Array.from({ length: 12 }, V4) }, uCapB: { value: Array.from({ length: 12 }, V4) }, uLeaf: { value: Array.from({ length: 6 }, V4) }, uDim: { value: null }, uGrid: { value: new THREE.Vector2(1, 1) }, uRf: { value: null }, uRfOn: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uCutOn: { value: 1 }, uDet: { value: null } };
 
 const SHADOW = `uniform sampler2D uShT; uniform mat4 uShM[6]; uniform vec4 uShL[6]; uniform vec3 uShC[6]; uniform vec4 uShA[6]; uniform float uShK[6]; uniform float uShO[6]; varying vec3 vWp;
   float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
@@ -11,19 +11,33 @@ const SHADOW = `uniform sampler2D uShT; uniform mat4 uShM[6]; uniform vec4 uShL[
   float shz(int i, vec2 c){ return texture2D(uShT, (clamp(c, -0.996, 0.996) * 0.5 + 0.5 + vec2(float(i - (i / 3) * 3), float(i / 3))) * vec2(1.0 / 3.0, 0.5)).r + uShO[i]; }
   // How much of tube lamp i is hidden from P by a moving body: find what is in the way, then sample along the tube.
   float occ(int i, vec3 P, vec3 N, float bias){
-    if (uShK[i] < 0.004) return 0.0; vec4 q = uShM[i] * vec4(P + N * bias, 1.0); if (q.w < 0.05) return 0.0; vec2 c = q.xy / q.w; if (max(abs(c.x), abs(c.y)) > 0.99) return 0.0;
+    if (uShK[i] < 0.004) return 0.0; vec4 q = uShM[i] * vec4(P + N * bias, 1.0); if (q.w < 0.05) return 0.0; vec2 c = q.xy / q.w; float edge = max(abs(c.x), abs(c.y)); if (edge > 0.99) return 0.0;
     float zr = q.w, n = NOISE, zn = max(zr * 0.4, zr - 1.3), zb = 0.0, m = 0.0; vec4 A = uShA[i];
     for (int k = 0; k < TAPS / 2; k++) { float t = (float(k) + n) / float(TAPS / 2); float d = shz(i, c + (A.xy * (t * 2.0 - 1.0) + A.zw * (fract(float(k) * 0.618 + n) * 2.0 - 1.0)) * (zr - zn) / (zr * zn)); if (d < zr - bias) { zb += d; m += 1.0; } }
     if (m < 0.5) return 0.0; zb /= m; float s = 0.0, w = (zr - zb) / (zr * zb);
     for (int k = 0; k < TAPS; k++) { float t = (float(k) + n) / float(TAPS); s += step(shz(i, c + (A.xy * (t * 2.0 - 1.0) + A.zw * (fract(float(k) * 0.618 + n * 1.7) * 2.0 - 1.0)) * w), zr - bias); }
-    return s / float(TAPS) * uShK[i];
+    return s / float(TAPS) * uShK[i] * (1.0 - smoothstep(0.84, 0.985, edge)); // somebody half outside this lamp's picture must not leave a cut-off shadow
   }
 `;
-const STATIC = SHADOW + `uniform vec4 uFeet[12]; uniform sampler2D uDim; uniform vec2 uGrid;
-  vec3 moving(vec3 P, vec3 N, vec3 bl){
-    for (int i = 0; i < 4; i++) { if (uShK[i] < 0.004) continue; vec3 d = uShL[i].xyz - P; float d2 = dot(d, d), f = 1.0 - d2 / 121.0, nd = dot(N, d); if (f <= 0.0 || nd <= 0.0) continue; vec3 k = uShC[i] * (uShL[i].w * nd / sqrt(d2) / (d2 + 0.7) * f * f); float r = lumi(k) / max(lumi(bl), 1e-4); r = 1.0 - smoothstep(1.1, 1.6, r); if (r < 0.01) continue; bl -= min(bl * 0.96, k * occ(i, P, N, 0.012) * r); }
-    float a = 1.0; for (int i = 0; i < 12; i++) { vec3 d = uFeet[i].xyz - P; float r = uFeet[i].w, d2 = dot(d, d); if (r <= 0.0 || d2 > r * r * 30.0) continue; a *= 1.0 - clamp(dot(N, d) / sqrt(d2) * r * r / d2, 0.0, 0.8) * (1.0 - d2 / (r * r * 30.0)); }
-    return bl * a;
+const STATIC = SHADOW + `uniform vec4 uBody[4]; uniform vec4 uCapA[12]; uniform vec4 uCapB[12]; uniform vec4 uLeaf[6]; uniform sampler2D uDim; uniform vec2 uGrid;
+  // P, N: the spot on a wall or floor. bl: the light that was baked there. bd: where most of it comes from, longer when it is all from one side.
+  vec3 moving(vec3 P, vec3 N, vec3 bl, vec3 bd){
+    float all = max(lumi(bl), 1e-4), live = 0.0;
+    for (int i = 0; i < 4; i++) { if (uShK[i] < 0.004) continue; vec3 d = uShL[i].xyz - P; float d2 = dot(d, d), f = 1.0 - d2 / 121.0, nd = dot(N, d); if (f <= 0.0 || nd <= 0.0) continue; vec3 k = uShC[i] * (uShL[i].w * nd / sqrt(d2) / (d2 + 0.7) * f * f); float r = lumi(k) / max(lumi(bl), 1e-4); r = 1.0 - smoothstep(1.1, 1.6, r); if (r < 0.01) continue; live += lumi(k) * r * uShK[i]; bl -= min(bl * 0.96, k * occ(i, P, N, 0.012) * r); }
+    // Light that no live shadow above stands for: other lamps, light off the walls. A body still blocks it, softly, on the side away from where it comes.
+    float dl = min(length(bd), 1.0), rest = clamp(1.0 - live / all, 0.0, 1.0), a = 1.0, s = 1.0; vec3 L = normalize(bd + vec3(0.0, 1e-3, 0.0));
+    for (int b = 0; b < 4; b++) { if (uBody[b].w <= 0.0) break; vec3 o = uBody[b].xyz - P; float R = uBody[b].w, o2 = dot(o, o), t = dot(o, L), side = sqrt(max(o2 - t * t, 0.0)); bool near = o2 < R * R * 5.0, ray = t > -R && side < R + 0.12 * max(t, 0.0) && t < 6.0; if (!near && !ray) continue;
+      float hit = 0.0; for (int i = b * 3; i < b * 3 + 3; i++) { vec3 A = uCapA[i].xyz, ba = uCapB[i].xyz - A; float r = uCapA[i].w, bb = dot(ba, ba) + 1e-5;
+        if (near) { vec3 d = A + ba * clamp(dot(P - A, ba) / bb, 0.0, 1.0) - P; float d2 = dot(d, d), r2 = r * r; if (d2 < r2 * 34.0) a *= 1.0 - clamp(dot(N, d) / sqrt(d2) * r2 / d2, 0.0, 0.8) * (1.0 - d2 / (r2 * 34.0)); }
+        if (ray) { vec3 oa = P - A; float od = dot(oa, L), db = dot(L, ba), ob = dot(oa, ba), q = max(bb - db * db, 1e-4), tr = max((-od * bb + db * ob) / q, 1e-3), u = clamp((ob - od * db) / q, 0.0, 1.0); tr = max(dot(A + ba * u - P, L), 1e-3); float g = length(A + ba * u - P - L * tr) - r; hit = max(hit, (1.0 - smoothstep(-0.13 * tr - 0.01, 0.13 * tr + 0.01, g)) * smoothstep(5.0, 1.5, tr) * smoothstep(0.0, 0.06, tr)); } }
+      s *= 1.0 - hit * 0.85; }
+    #if LEAVES > 0
+    if (dl > 0.12) {
+    // Doors stand in the light too, and the baked light knows nothing about them.
+    float w = 1.0; for (int i = 0; i < LEAVES; i++) { vec2 h = uLeaf[i].xy, e = uLeaf[i].zw; if (e.x == 0.0 && e.y == 0.0) break; vec2 n = vec2(e.y, -e.x); float t = dot(h - P.xz, n) / (dot(L.xz, n) + 1e-5); if (t < 0.03 || t > 6.0 || P.y + L.y * t > 2.8) continue; float l = length(e); e /= l; vec3 q = P + L * t; float u = dot(q.xz - h, e), k = 0.10 * t + 0.012; w *= 1.0 - smoothstep(-k, k, u) * smoothstep(-k, k, l - u) * smoothstep(-k, k, 2.44 - q.y) * smoothstep(6.0, 2.5, t); }
+    bl *= mix(1.0, w, dl * 0.88); }
+    #endif
+    return bl * a * mix(1.0, s, dl * rest);
   }
 `;
 const BODY = SHADOW + `uniform vec3 uAmb[6]; uniform vec4 uLamp[4]; uniform vec3 uLampC[4]; uniform vec3 uVis[4]; uniform int uSlot[4]; uniform float uBase; uniform mat4 uWorld;
@@ -42,6 +56,7 @@ const RIPPLE = `vec2 ripple(vec2 p){ vec2 g = vec2(cos(p.x * 5.1 + p.y * 2.3 + u
     for (int k = 0; k < 2; k++) { vec2 q = p * (k == 0 ? 0.55 : 0.8) + float(k) * 7.3, c = floor(q); float h = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5), t = uTime * (0.22 + h * 0.2) + h * 9.0, n = floor(t); t -= n; vec2 o = fract(sin(vec2(dot(c + n, vec2(12.9, 78.2)), dot(c + n, vec2(39.3, 11.1)))) * 43758.5) * 0.5 + 0.25, d = fract(q) - o; float r = length(d) + 1e-4, w = r - t * 0.42; g += d / r * sin(w * 95.0) * exp(-w * w * 900.0) * (1.0 - t) * (1.0 - t) * smoothstep(0.5, 0.35, max(abs(fract(q).x - 0.5), abs(fract(q).y - 0.5))) * 0.22; } return g; }`;
 
 // mode 'map': light atlas. 'vertex': light stored per corner. 'body': a person. 'cut': the player's own body. 'view': held in front of the camera.
+// o.kind: 'skin' or 'cloth', for the player's own hands and sleeves.
 // o.surf: a tiled room surface, o.par: how deep its relief goes in metres, o.floor: it can mirror the room, o.wet: 1 puddles, 2 under water.
 let TAPS = 12, FINE = 1; export const setTaps = (n, fine) => { TAPS = n; FINE = fine; };
 export function lit(mat, mode, u, o = {}) {
@@ -57,16 +72,17 @@ export function lit(mat, mode, u, o = {}) {
       #endif
       vWp = (modelMatrix * wp).xyz; }`);
     let f = s.fragmentShader; if (o.surf) f = f.replace('#include <map_fragment>', NEAR(o.par, FINE > 1 ? 16 : FINE > 0 ? 9 : 0)).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * textureGrad(roughnessMap, pUv, gU, gV).g;').replace('#include <normal_fragment_maps>', '{ vec3 mapN = textureGrad(normalMap, pUv, gU, gV).xyz * 2.0 - 1.0; mapN.xy = mapN.xy * normalScale + (dt.rg * 2.0 - 1.0) * 0.38 * dF * smoothstep(0.08, 0.3, roughnessFactor); normal = normalize(tbn * mapN); }').replace('#include <aomap_fragment>', '{ float ao = textureGrad(roughnessMap, pUv, gU, gV).r; reflectedLight.indirectDiffuse *= ao; reflectedLight.directSpecular *= mix(1.0, ao, 0.7); }');
+    if (o.kind) f = f.replace('#include <color_fragment>', ''); // here the corner colours say how closed-in a spot is, not what colour it is
     const after = 'gGeo = nonPerturbedNormal;\n' + (o.wet ? `{ float wt = ${o.wet > 1 ? '1.0' : 'smoothstep(0.2, 0.06, roughnessFactor)'}; ${o.wet > 1 ? 'roughnessFactor = 0.035; diffuseColor.rgb *= vec3(0.24, 0.33, 0.32); normal = normalize(mix(normal, nonPerturbedNormal, 0.86));' : ''} vec2 rp = ripple(vWp.xz) * wt * ${o.wet > 1 ? '1.0' : '0.8'}; normal = normalize(normal + (viewMatrix * vec4(rp.x, 0.0, rp.y, 0.0)).xyz); }\n` : '') + 'gRough = roughnessFactor;\n{ vec3 nv = fwidth(normal); roughnessFactor = min(1.0, max(roughnessFactor, ' + (stat ? low : '0.12') + ') + min(dot(nv, nv) * 1.4, 0.5)); }';
     f = o.surf ? f.replace('#include <emissivemap_fragment>', after + '\n#include <emissivemap_fragment>') : f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + after);
-    s.fragmentShader = `#define TAPS ${view ? TAPS * 2 : stat ? TAPS : Math.round(TAPS * 1.6)}\n#define NOISE ${!stat ? '0.5' : 'ign(gl_FragCoord.xy)'}\n` + f.replace('#include <common>', '#include <common>\n' + src[2] + '\n' + (stat ? STATIC : BODY) + 'vec3 gGeo; float gRough;\n' + (o.surf ? 'uniform sampler2D uDet; vec2 pUv, gU, gV;\n' : '') + (o.wet ? 'uniform float uTime;\n' + RIPPLE : '') + (mirror ? 'uniform sampler2D uRf; uniform float uRfOn; uniform vec2 uRes;\n' : '')).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + (cut ? 'if (vCut > 0.35 && uCutOn > 0.5) discard;' : '')).replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
+    s.fragmentShader = `#define LEAVES ${FINE > 1 ? 6 : FINE > 0 ? 3 : 0}\n#define TAPS ${view ? TAPS * 2 : stat ? TAPS : Math.round(TAPS * 1.6)}\n#define NOISE ${!stat ? '0.5' : 'ign(gl_FragCoord.xy)'}\n` + f.replace('#include <common>', '#include <common>\n' + src[2] + '\n' + (stat ? STATIC : BODY) + 'vec3 gGeo; float gRough;\n' + (o.surf ? 'uniform sampler2D uDet; vec2 pUv, gU, gV;\n' : '') + (o.wet ? 'uniform float uTime;\n' + RIPPLE : '') + (mirror ? 'uniform sampler2D uRf; uniform float uRfOn; uniform vec2 uRes;\n' : '')).replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + (cut ? 'if (vCut > 0.35 && uCutOn > 0.5) discard;' : '')).replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       // Bumps must not catch light that the surface itself is turned away from.
       void RE_Direct_Soft(const in IncidentLight dl, const in vec3 gp, const in vec3 gn, const in vec3 gv, const in vec3 gc, const in PhysicalMaterial m, inout ReflectedLight r){ IncidentLight l = dl; l.color *= smoothstep(0.0, 0.2, dot(gGeo, l.direction)); RE_Direct_Physical(l, gp, gn, gv, gc, m, r); }
       #undef RE_Direct
       #define RE_Direct RE_Direct_Soft`).replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n' + (stat ? `
       { reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(${o.floor ? '1.6' : decal ? '0.9' : '0.6'})); ${src[3]} vec3 gN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         // Lamps that have been shot out, or that flicker, take their own share of the light with them.
-        bl *= clamp(1.0 - dot(fr, 1.0 - texture2D(uDim, (vWp.xz + gN.xz * 0.3) * uGrid).rgb), 0.0, 1.0); bl = moving(vWp, gN, bl); float dl = min(length(bd), 1.0); vec3 L = normalize((viewMatrix * vec4(bd + vec3(0.0, 1e-4, 0.0), 0.0)).xyz);
+        bl *= clamp(1.0 - dot(fr, 1.0 - texture2D(uDim, (vWp.xz + gN.xz * 0.3) * uGrid).rgb), 0.0, 1.0); bl = moving(vWp, gN, bl, bd); float dl = min(length(bd), 1.0); vec3 L = normalize((viewMatrix * vec4(bd + vec3(0.0, 1e-4, 0.0), 0.0)).xyz);
         float a = max(dot(normal, L), 0.0), b = max(dot(nonPerturbedNormal, L), 0.22); irradiance += bl * mix(1.0, clamp(a / b, 0.0, 2.4), dl) * PI;
         PhysicalMaterial sm = material; vec3 dn = fwidth(normal); sm.roughness = clamp(max(material.roughness, 0.2) + min(dot(dn, dn) * 2.0, 0.5), 0.2, 1.0); reflectedLight.directSpecular += min(BRDF_GGX(L, geometryViewDir, normal, sm) * a / b, vec3(1.0)) * bl * dl * PI * 0.8${mirror ? ' * mix(1.0, smoothstep(0.1, 0.5, gRough), uRfOn)' : ''};
         ${mirror ? `if (gN.y > 0.9 && uRfOn > 0.0 && gRough < 0.7) { float nv = max(dot(normal, geometryViewDir), 0.0), F = ${o.wet ? '0.075 + 0.925 * pow(1.0 - nv, 3.6)' : '0.045 + 0.955 * pow(1.0 - nv, 4.4)'}, g = 1.0 - gRough, lod = clamp((gRough - 0.03) * 10.0, 0.0, 5.0), r = exp2(lod) * 0.7, q = ign(gl_FragCoord.xy) * 6.283; vec2 su = gl_FragCoord.xy * uRes, dn2 = (normal - nonPerturbedNormal).xy; su.y = 1.0 - su.y; su += vec2(dn2.x, -dn2.y) * 0.14; vec2 e = vec2(cos(q), sin(q)) * r * uRes * 2.0; vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { c += min(textureLod(uRf, su + e, lod).rgb, vec3(14.0)); e = vec2(-e.y, e.x); } reflectedLight.directSpecular += c * 0.25 * F * g * g * g * uRfOn; }` : ''} }` : `
@@ -74,12 +90,17 @@ export function lit(mat, mode, u, o = {}) {
         ${view ? 'vec3 sN = wN; wN = mat3(uWorld) * wN; P = (uWorld * vec4(vWp, 1.0)).xyz;' : ''}
         vec3 n2 = wN * wN, am = n2.x * (wN.x > 0.0 ? uAmb[0] : uAmb[1]) + n2.y * (wN.y > 0.0 ? uAmb[2] : uAmb[3]) + n2.z * (wN.z > 0.0 ? uAmb[4] : uAmb[5]); am = am * 1.3 + 0.012; irradiance += am * PI; float h = clamp((P.y - uBase) / 1.65, 0.0, 1.0), lit = lumi(am);
         PhysicalMaterial sm = material; vec3 dn = fwidth(normal); sm.roughness = clamp(material.roughness + min(dot(dn, dn), 0.35), 0.08, 1.0);
+        ${o.kind ? `float ao = max(vColor.r, 0.01)${o.kind === 'skin' ? ' * texelRoughness.r' : ''}, nv = max(dot(normal, geometryViewDir), 0.0);` : ''}
+        ${o.kind === 'skin' ? `irradiance *= pow(vec3(ao), vec3(0.72, 1.02, 1.12)); vec3 gW = inverseTransformDirection(nonPerturbedNormal, viewMatrix); gW = mat3(uWorld) * gW; vec3 nR = normalize(mix(wN, gW, 0.82)), nG = normalize(mix(wN, gW, 0.45)), nB = normalize(mix(wN, gW, 0.22)), wr = vec3(0.34, 0.11, 0.05) * (0.45 + texelRoughness.b * 0.75);` : o.kind === 'cloth' ? 'irradiance *= mix(ao, 1.0, 0.06); float fz = pow(1.0 - nv, 2.6) * 0.55; irradiance += am * fz * ao * 1.6;' : ''}
         for (int i = 0; i < 4; i++) { vec3 d = uLamp[i].xyz - P; float d2 = dot(d, d), f = 1.0 - d2 / 121.0; if (uLamp[i].w <= 0.0 || f <= 0.0) continue; vec3 wL = d / sqrt(d2); float nd = dot(wN, wL); vec3 vs = uVis[i]; float v = h < 0.5 ? mix(vs.x, vs.y, h * 2.0) : mix(vs.y, vs.z, h * 2.0 - 1.0); if (v < 0.003) continue;
-          if (nd > 0.0 && uSlot[i] >= 0) v *= 1.0 - occ(uSlot[i], ${view ? 'vWp, sN, 0.0038' : 'vWp, wN, 0.014'}); vec3 c = uLampC[i] * (uLamp[i].w / (d2 + 0.7) * f * f * v * PI); lit += lumi(c) * 0.3; nd = max(nd, 0.0); irradiance += c * nd;
-          vec3 L = normalize((viewMatrix * vec4(${view ? 'wL * mat3(uWorld)' : 'wL'}, 0.0)).xyz); reflectedLight.directSpecular += min(BRDF_GGX(L, geometryViewDir, normal, sm), vec3(9.0)) * c * nd; }
-        radiance *= clamp(lit * 2.2, 0.03, 1.6); }`));
+          ${o.kind === 'skin' ? `float hid = nd > -0.35 && uSlot[i] >= 0 ? clamp(occ(uSlot[i], vWp, sN, 0.0042), 0.0, 1.0) : 0.0; vec3 c = uLampC[i] * (uLamp[i].w / (d2 + 0.7) * f * f * v * PI), thr = mix(vec3(1.0 - hid), vec3(sqrt(1.0 - hid), 1.0 - hid, (1.0 - hid) * (1.0 - hid * 0.4)), 0.7); lit += lumi(c) * 0.3 * (1.0 - hid);
+          // Light sinks into skin and comes out redder a little further on, so edges of shadow glow and bumps are softer in red than in blue.
+          vec3 n3 = (vec3(dot(nR, wL), dot(nG, wL), dot(nB, wL)) + wr) / ((1.0 + wr) * (1.0 + wr)); irradiance += c * max(n3, 0.0) * thr * mix(1.0, sqrt(ao), 0.7); c *= 1.0 - hid; nd = max(nd, 0.0);
+          vec3 L = normalize((viewMatrix * vec4(wL * mat3(uWorld), 0.0)).xyz); PhysicalMaterial s2 = sm; s2.roughness = max(sm.roughness * 0.58, 0.16); reflectedLight.directSpecular += min(BRDF_GGX(L, geometryViewDir, normal, sm) * 0.78 + BRDF_GGX(L, geometryViewDir, normal, s2) * 0.22, vec3(3.0)) * c * nd * ao * 0.72; }` : `if (nd > 0.0 && uSlot[i] >= 0) v *= 1.0 - occ(uSlot[i], ${view ? 'vWp, sN, 0.0038' : 'vWp, wN, 0.014'}); vec3 c = uLampC[i] * (uLamp[i].w / (d2 + 0.7) * f * f * v * PI); lit += lumi(c) * 0.3; ${o.kind === 'cloth' ? 'irradiance += c * (max(nd + 0.12, 0.0) / 1.25 + fz * max(nd + 0.5, 0.0) * 0.5) * mix(1.0, ao, 0.65); nd = max(nd, 0.0) * ao;' : 'nd = max(nd, 0.0); irradiance += c * nd;'}
+          vec3 L = normalize((viewMatrix * vec4(${view ? 'wL * mat3(uWorld)' : 'wL'}, 0.0)).xyz); reflectedLight.directSpecular += min(BRDF_GGX(L, geometryViewDir, normal, sm), vec3(9.0)) * c * nd${o.kind === 'cloth' ? ' * 0.45' : ''}; }`}
+        radiance *= clamp(lit * 2.2, 0.03, 1.6)${o.kind ? ' * ao' : ''}; }`));
   };
-  mat.customProgramCacheKey = () => 'lit-' + mode + TAPS + '/' + FINE + (decal ? 't' : '') + (o.surf ? 's' + (o.par || 0) + (o.floor ? 'f' : '') + (o.wet || '') : ''); return mat;
+  mat.customProgramCacheKey = () => 'lit-' + mode + TAPS + '/' + FINE + (decal ? 't' : '') + (o.kind || '') + (o.surf ? 's' + (o.par || 0) + (o.floor ? 'f' : '') + (o.wet || '') : ''); return mat;
 }
 
 // The baked numbers: light on every prop corner, and bounce light in open space.

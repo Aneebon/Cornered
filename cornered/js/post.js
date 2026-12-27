@@ -51,7 +51,7 @@ export class Post {
   // Draws the room as the floor sees it, for wet floors to mirror. U: the uniforms every floor shares.
   mirror(scene, cam, U) {
     if (!this.mir) { U.uRfOn.value = 0; return; } const c = this.mc, m = cam.matrixWorld.elements, M = c.matrixWorld.makeBasis(new THREE.Vector3(m[0], -m[1], m[2]), new THREE.Vector3(-m[4], m[5], -m[6]), new THREE.Vector3(m[8], -m[9], m[10])); M.setPosition(m[12], -m[13], m[14]); M.decompose(c.position, c.quaternion, c.scale); c.near = cam.near; c.far = cam.far; c.fov = cam.fov; c.aspect = cam.aspect; c.updateProjectionMatrix();
-    U.uRf.value = this.black; U.uRfOn.value = 0; U.uCutOn.value = 0; this.r.setRenderTarget(this.mir); this.r.clear(); this.r.render(scene, c); U.uCutOn.value = 1; U.uRf.value = this.mir.texture; U.uRfOn.value = 1; U.uRes.value.set(1 / this.w, 1 / this.h);
+    U.uRf.value = this.black; U.uRfOn.value = 0; U.uCutOn.value = 0; const bw = U.uBody.value[0].w, lf = U.uLeaf.value[0], lz = lf.z, lw = lf.w; U.uBody.value[0].w = lf.z = lf.w = 0; this.r.setRenderTarget(this.mir); this.r.clear(); this.r.render(scene, c); U.uCutOn.value = 1; U.uBody.value[0].w = bw; lf.z = lz; lf.w = lw; U.uRf.value = this.mir.texture; U.uRfOn.value = 1; U.uRes.value.set(1 / this.w, 1 / this.h);
   }
   begin() { this.r.setRenderTarget(this.rt); this.r.clear(); }
   // lights: spot lights with shadow maps; wins: nearest windows as { m, c, k }.

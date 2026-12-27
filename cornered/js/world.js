@@ -6,6 +6,8 @@ const MAT = [null]; for (const k in MATERIALS) MAT[MATERIALS[k].id] = { ...MATER
 const FLOOR = [null]; for (const k in FLOORS) FLOOR[FLOORS[k].id] = { ...FLOORS[k], name: k };
 export const MAX_LOSS = 26, DOOR_LOSS = { wood: 6, metal: 9 };
 
+// Furniture that came with the later maps. h: height, t: thickness if it is only a screen, in: gap to the edge of its cell, thin: you can see and shoot through it.
+const KIT = { bars: { h: WALL_H, t: 0.1, in: 0, mat: 'metal', thin: true }, bunk: { h: 1.62, mat: 'metal' }, lav: { h: 0.85, mat: 'metal', in: 0.22 }, mess: { h: 0.76, mat: 'metal', in: 0.08 }, bench: { h: 0.47, mat: 'wood', in: 0.14 }, turnstile: { h: 1.02, mat: 'metal', in: 0.12 }, car: { h: 3.02, mat: 'metal', in: 0.06 }, partition: { h: 1.38, t: 0.08, in: 0, mat: 'wood' }, desk: { h: 0.75, mat: 'wood', in: 0.08 }, server: { h: 2.05, mat: 'metal' }, sofa: { h: 0.78, mat: 'wood', in: 0.08 }, copier: { h: 1.08, mat: 'metal', in: 0.14 }, locker: { h: 1.92, mat: 'metal', in: 0.1 }, tall: { h: 2.86, mat: 'metal', in: 0.04 }, pallet: { h: 1.12, mat: 'wood', in: 0.03 } };
 const LONG = { barrier: [0.77, 0.3], compressor: [0.77, 0.3], bed: [0.97, 0.42], office: [0.86, 0.36] };
 export class World {
   constructor(def) {
@@ -35,6 +37,10 @@ export class World {
       crate: { r: 0.46, h: 1.02, mat: 'wood', tex: 'crate' }, stack: { r: 0.47, h: 2.05, mat: 'wood', tex: 'crate' },
       barrel: { r: 0.29, h: 0.92, mat: 'metal', tex: 'barrel' }, chest: { r: 0.33, h: 0.62, mat: 'metal', tex: 'metal' }, generator: { r: 0.37, h: 0.56, mat: 'metal', tex: 'metal' }, cart: { r: 0.31, x: 0.5, h: 0.77, mat: 'metal', tex: 'metal' }, pillar: { r: 0.4, h: WALL_H, mat: 'concrete', tex: 'concrete' },
     }[type];
+    if (type === 'rails') { this.rails = [...(this.rails || []), [x, y, w, d]]; return; } // only to look at
+    if (type === 'glass') { // one pane to a cell, so that each can be broken on its own
+      for (let k = 0; k < Math.max(w, d); k++) { const i = x + (w > d ? k : 0), j = y + (w > d ? 0 : k), run = w > 1 || (w === d && (this.solid[y * this.w + x - 1] || this.solid[y * this.w + x + 1])); const p = { type, x0: run ? i : i + 0.47, x1: run ? i + 1 : i + 0.53, z0: run ? j + 0.47 : j, z1: run ? j + 0.53 : j + 1, y0: 0, y1: WALL_H, mat: 'glass', tex: 'glass', thin: true, run, cell: j * this.w + i }; this.props.push(p); (this.panes ||= []).push(p); this.nav[p.cell] = 0; } return; }
+    const N = KIT[type]; if (N) { const run = w >= d, half = N.t ? N.t / 2 : null, cx = x + w / 2, cz = y + d / 2, hx = half && !run ? half : w / 2 - (N.in ?? 0.05), hz = half && run ? half : d / 2 - (N.in ?? 0.05); this.props.push({ type, x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: 0, y1: N.h, mat: N.mat, tex: N.mat, thin: N.thin, run }); for (let j = y; j < y + d; j++) for (let i = x; i < x + w; i++) this.nav[j * this.w + i] = 0; return; }
     const long = type === 'barrier' || type === 'compressor' || type === 'bed' || type === 'office', hx = T ? T.x || T.r : long ? (w > d ? LONG[type][0] : LONG[type][1]) : w / 2 - 0.05, hz = T ? T.r : long ? (d > w ? LONG[type][0] : LONG[type][1]) : d / 2 - 0.05, cx = x + w / 2, cz = y + d / 2;
     this.props.push({ type, x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz, y0: 0, y1: T ? T.h : h, mat: T ? T.mat : tex, tex: T ? T.tex : tex });
     for (let j = y; j < y + d; j++) for (let i = x; i < x + w; i++) this.nav[j * this.w + i] = 0;
@@ -77,7 +83,7 @@ export class World {
   clear(ax, ay, az, bx, by, bz, props = this.props) {
     if (this.walk(ax, az, bx, bz, m => m > 0) || (this.doors.length && this.doorHit(ax, ay, az, bx, by, bz))) return false;
     const dx = bx - ax, dy = by - ay, dz = bz - az;
-    for (const p of props) if (World.slab(p, ax, ay, az, dx, dy, dz)) return false;
+    for (const p of props) if (!p.thin && World.slab(p, ax, ay, az, dx, dy, dz)) return false;
     return true;
   }
 
@@ -103,12 +109,16 @@ export class World {
     const fy = d.y < 0 ? -o.y / (by - o.y) : d.y > 0 ? (WALL_H - o.y) / (by - o.y) : 2;
     if (fy < best) { best = fy; n = [0, d.y < 0 ? 1 : -1, 0]; mat = 'floor'; }
     for (const p of this.props) {
-      const h = World.slab(p, o.x, o.y, o.z, bx - o.x, by - o.y, bz - o.z);
+      if (p.thin) continue; const h = World.slab(p, o.x, o.y, o.z, bx - o.x, by - o.y, bz - o.z);
       if (h && h.t < best) { best = h.t; mat = p.mat; n = [0, 0, 0]; n[h.axis] = -Math.sign([d.x, d.y, d.z][h.axis]); }
     }
     if (this.doors.length && !through) { const h = this.doorHit(o.x, o.y, o.z, bx, by, bz); if (h && h.t < best) return { t: h.t * max, hit: true, n: h.n, mat: h.door.mat, door: h.door, leaf: h.leaf }; }
     return { t: best * max, hit: best < 1, n, mat };
   }
+
+  // Panes of glass that a line goes through before max, nearest first.
+  glassOn(o, d, max) { if (!this.panes?.length) return []; return this.panes.filter(p => !p.broken).map(p => ({ p, h: World.slab(p, o.x, o.y, o.z, d.x * max, d.y * max, d.z * max) })).filter(q => q.h).map(q => ({ p: q.p, t: q.h.t * max, n: q.p.run ? [0, 0, -Math.sign(d.z)] : [-Math.sign(d.x), 0, 0] })).sort((a, b) => a.t - b.t); }
+  breakPane(p) { p.broken = true; this.props = this.props.filter(q => q !== p); this.nav[p.cell] = 1; this.opened = (this.opened || 0) + 1; }
 
   // Sound lost on the straight line between two points: the more material, the more loss.
   muffle(ax, ay, az, bx, by, bz) {

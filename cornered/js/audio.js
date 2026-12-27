@@ -2,7 +2,7 @@
 // Each one goes: recording > wall filter > HRTF panner. When walls block the straight line, a second copy
 // is played from the corner the sound would really come around, so your ears point you at the way in.
 
-const FEET = new Set(['concrete', 'metal', 'gravel', 'water', 'wood']);
+const FEET = new Set(['concrete', 'metal', 'gravel', 'water', 'wood', 'carpet']);
 const cl = (x, a, b) => Math.max(a, Math.min(b, x)), R = Math.random;
 
 export class Sound {
@@ -12,14 +12,14 @@ export class Sound {
   }
 
   // Bytes can be fetched before the first click; decoding needs the audio context that the click creates.
-  fetch(base = 'snd/') { return this.bytes ||= Promise.all([fetch(base + 'bank.json').then(r => r.json()), ...['bank.wav', 'hum.mp3', 'drips.mp3', 'air.mp3', 'm1.mp3', 'm2.mp3', 'm3.mp3', 'm4.mp3'].map(f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); }))]); }
+  fetch(base = 'snd/') { return this.bytes ||= Promise.all([fetch(base + 'bank.json').then(r => r.json()), ...['bank.wav', 'talk.mp3', 'hum.mp3', 'drips.mp3', 'air.mp3', 'm1.mp3', 'm2.mp3', 'm3.mp3', 'm4.mp3'].map(f => fetch(base + f).then(r => { if (!r.ok) throw new Error(f); return r.arrayBuffer(); }))]); }
   async start() {
     if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; this.ctx = new C({ latencyHint: 'interactive' }); }
     const c = this.ctx; if (c.state === 'suspended' && !c.startRendering) c.resume(); if (this.master) return this.ready;
     this.master = c.createGain(); this.master.gain.value = this.volume;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.2; this.muff = c.createBiquadFilter(); this.muff.type = 'lowpass'; this.muff.frequency.value = 20000; this.master.connect(this.muff); this.muff.connect(comp); this.clean = c.createGain(); this.clean.gain.value = this.volume; this.clean.connect(comp); comp.connect(c.destination); this.music = c.createGain(); this.music.gain.value = this.volume * this.score; this.music.connect(this.muff);
     this.send = c.createGain(); this.verb = c.createConvolver(); this.send.gain.value = this.wet; this.send.connect(this.verb); this.verb.connect(this.master); this.room(false);
-    return this.ready = this.fetch().then(async ([map, ...b]) => { const [bank, hum, drips, air, ...parts] = await Promise.all(b.map(x => c.decodeAudioData(x.slice(0)))); this.map = map; this.bank = bank; this.beds = { hum, drips, air }; this.parts = parts; if (this.world) this.enter(this.world, this.dark); });
+    return this.ready = this.fetch().then(async ([map, ...b]) => { const [bank, talk, hum, drips, air, ...parts] = await Promise.all(b.map(x => c.decodeAudioData(x.slice(0)))); this.map = map; this.bank = bank; this.talk = talk; this.beds = { hum, drips, air }; this.parts = parts; if (this.world) this.enter(this.world, this.dark); });
   }
 
   // Echo, worked out from a real room: every bounce off four walls, floor and ceiling up to the fourth order,
@@ -66,7 +66,7 @@ export class Sound {
   }
 
   panner(x, y, z, ref, roll = 1.15) { const p = this.ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 90; if (p.positionX) { p.positionX.value = x; p.positionY.value = y; p.positionZ.value = z; } else p.setPosition(x, y, z); return p; }
-  voice(name, gain, rate, when, out) { const t = this.map?.[name]; if (!t) return null; const L = this.last ||= {}; let k = (R() * t.length) | 0; if (t.length > 1 && k === L[name]) k = (k + 1) % t.length; L[name] = k; const [o, d] = t[k], c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = this.bank; s.playbackRate.value = rate * (0.95 + R() * 0.1); g.gain.value = gain; s.connect(g); g.connect(out); s.start(c.currentTime + when, o, d); return s; }
+  voice(name, gain, rate, when, out) { if (name === 'carpet') { name = 'concrete'; gain *= 0.4; rate *= 0.8; } const t = this.map?.[name]; if (!t) return null; const L = this.last ||= {}; let k = (R() * t.length) | 0; if (t.length > 1 && k === L[name]) k = (k + 1) % t.length; L[name] = k; const [o, d, spoken] = t[k], c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = spoken ? this.talk : this.bank; s.playbackRate.value = rate * (spoken ? 1 : 0.95 + R() * 0.1); g.gain.value = gain; s.connect(g); g.connect(out); s.start(c.currentTime + when, o, d); return s; }
 
   // A sound at a place in the stage.
   at(name, x, y, z, gain = 1, { ref = 2.4, rate = 1, delay = 0 } = {}) {
