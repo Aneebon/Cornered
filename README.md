@@ -1,4 +1,5 @@
 # CORNERED
+<img width="1920" height="1080" alt="banner-1920x1080" src="https://github.com/user-attachments/assets/736ce886-62bf-4d27-835b-297b845cda9e" />
 
 A first-person tactical shooter that runs in the browser. Seven maps and a set of training rooms, eight kinds of job that sometimes go wrong, limited bullets, and enemies you find by ear. No two runs are laid out the same.
 
