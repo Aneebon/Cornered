@@ -38,7 +38,10 @@ Then open http://localhost:8000 in Chrome, Edge or Firefox.
 | `js/stage.js` | Turns those numbers into what you see, and loads the surfaces that a stage needs |
 | `js/light.js` | Reads the baked light and dims broken lamps, gives surfaces depth, mirrors wet floors, lights people live and casts their soft shadows |
 | `js/things.js` | What changes from run to run: door leaves, switches, the files, the key, glass, supplies, exit signs, laser sights, target plates |
-| `js/people.js` | Soldiers, armour, the dog, the hostage, your own body, falling, hands and weapons |
+| `js/people.js` | Soldiers, armour, the dog, the hostage, your own body, falling, and weapons |
+| `js/arms.js` | The player's arms: one jointed hand and sleeve for both sides, the poses for every weapon, and the elbow that follows from shoulder and wrist |
+| `js/blood.js` | Blood: flying drops, splashes and runs on walls, pools, soaked clothes, boot prints. The setting turns it down or off |
+| `js/dog.js` | The dog's coat, eyes, teeth and tongue |
 | `js/keys.js` | What each key does, and the player's own choices |
 | `js/load.js` | Reads models and light data |
 | `js/sizes.js` | How big each map's download is, for the loading bar. Made by `tools/sizes.py` |
@@ -65,7 +68,7 @@ To change how a room looks, give it `{ w, f, c }` (wall, floor, ceiling) as its 
 The rules run without a screen, so they can be tested with Node alone:
 
     cd tools/tests
-    for f in basics climbing lamps-and-kit enemies fighting doors missions jobs-and-glass new-jobs smart-enemies training; do node $f.mjs; done
+    for f in basics climbing lamps-and-kit enemies fighting doors missions jobs-and-glass new-jobs smart-enemies training practice; do node $f.mjs; done
     node balance.mjs 60 h      # 60 simulated runs of everything on Hard
 
 `balance.mjs` plays with a simple bot, so its win rates compare one version with the next. They do not predict a person's.
@@ -76,7 +79,7 @@ The rules run without a screen, so they can be tested with Node alone:
 
 ## If you change a map
 
-New rooms can be named in the map's `names`. The name is painted on the wall and hung over the doors by itself. If a file's size changes, run `python3 tools/sizes.py` (needs Playwright) so the loading bar stays right.
+New rooms can be named in the map's `names`. The name is painted on the wall and hung over the doors by itself. The blood shapes in `tex/blood.webp` are drawn by `tools/blood.py`. If a file's size changes, run `python3 tools/sizes.py` (needs Playwright) so the loading bar stays right.
 
 
 Moving a wall, prop or lamp makes the baked light in `lm/` out of date, and the browser console will say so. To bake it again you need Node, Python 3 with numpy and OpenCV, and a C compiler. From the `tools` folder:

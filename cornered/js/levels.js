@@ -431,6 +431,6 @@ export const STAGES = [
     flicker: [], windows: [[2, 16, 'E'], [26, 2, 'S'], [5, 2, 'S']],
     pipes: [[12, 13.3, 21, 13.3, 2.85, 0.1]],
     signs: [[5, 14, 'S', 'Start'], [14, 13, 'S', 'Obstacles'], [28, 19, 'N', 'Range'], [31, 7, 'N', 'Sparring'], [17, 2, 'S', 'Kit'], [2, 4, 'E', 'Way out']],
-    packs: [], loops: [['hum', 28, 16, 0.25]], cast: [],
+    packs: [], loops: [['hum', 28, 16, 0.25]], cast: ['patrol', 'guard'],
   },
 ];

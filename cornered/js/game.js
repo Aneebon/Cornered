@@ -16,7 +16,7 @@ export class Game {
     this.stats = { hurt: 0, alerts: 0, quiet: 0, blade: 0, lamps: 0 }; this.enemies = []; this.bottles = [];
     const a = arrange(this.world, { seed: this.seed, mode: this.mode, mission: opts.mission, diff: this.diff, stage, twist: opts.twist }); this.rules = new Set(opts.rules || []); this.kit = opts.kit || 'standard'; this.world.doors = a.doors; this.job = a.job; this.packs = a.packs; this.rounds = a.rounds; this.player = new Player(this, this.def.spawn);
     this.enemies = a.men.map(m => new Enemy(this, m, m.i)); this.enemies.forEach((e, k) => { const m = a.men[k]; e.key = !!m.key; e.lead = m.with === undefined ? null : this.enemies.find(q => q.i === m.with); e.boss = !!m.boss; e.beret = !!m.beret; e.phone = m.beret ? m.boss ? 'his' : 'none' : null; e.talk = m.talk; }); this.equip(); this.start = this.enemies.length; this.captive = a.job?.kind === 'rescue' ? new Captive(this, a.job.spots[0]) : null;
-    this.time = 0; this.over = null; this.light = 0.5; this.alarm = null; this.exit = null; this.heat = 0; this.bolt = null; if (a.start) this.strip(a.start); if (this.def.drill) this.coach = new Coach(this);
+    this.time = 0; this.over = null; this.light = 0.5; this.alarm = null; this.exit = null; this.heat = 0; this.bolt = null; if (a.start) this.strip(a.start); if (this.def.drill) this.coach = new Coach(this, opts.free);
   }
   // What you walk in with.
   equip() {
@@ -41,7 +41,7 @@ export class Game {
   // How tense it is, 0 to 1: how near they are, and how much they know. The music follows it.
   feel(dt) {
     const p = this.player; let h = this.alarm ? 0.55 : 0; for (const q of this.enemies) if (!q.dead) { const d = Math.hypot(q.x - p.x, q.z - p.z), hot = q.state === 'combat', k = hot ? 1 : /suspicious|investigate|ambush|search/.test(q.state) ? 0.62 : 0.4; h = Math.max(h, k * Math.max(hot ? 0.75 : 0, Math.min(1, 1.25 - d / 15))); }
-    if (this.over) h = 0; this.heat += (h - this.heat) * Math.min(1, dt * (h > this.heat ? 1.6 : 0.28));
+    if (this.over) h = 0; if (this.coach) h = Math.min(h, 0.35); this.heat += (h - this.heat) * Math.min(1, dt * (h > this.heat ? 1.6 : 0.28));
   }
   pickUp(p) {
     const near = k => p.y < 0.9 && Math.hypot(p.x - k.x, p.z - k.z) < 0.95; this.packs = this.packs.filter(k => { if (!near(k)) return true; p.packs++; this.sound.own('pickup', 0.6); this.say('Health pack picked up. {heal} uses it.'); return false; });
@@ -121,10 +121,10 @@ export class Game {
     for (const q of this.targets || []) { const h = Coach.hit(q, o, d, first.t); if (!h) continue; q.fell = 1.6; q.hits++; if (h.part === 'head') q.head = true; this.sound.at('impactMetal', q.x, 1.4, q.z, 1.2); this.fx('hole', o, d, h.t, [1, 0, 0]); this.hooks.mark?.(h.part); return { t: h.t, e: null, part: h.part, plate: q }; }
     const best = this.enemies.reduce((b, e) => { const h = e.hitTest(o, d, wall.t); return h && (!b || h.t < b.t) ? { ...h, e } : b; }, null), end = best ? best.t : wall.t, him = this.captive?.hitTest(o, d, end), lamp = door ? null : W.lampHit(o, d, end);
     if (lamp) { this.breakLamp(lamp.i, o, d, lamp.t); return { t: lamp.t }; }
-    if (him) { this.fx('blood', o, d, him.t); this.captive.damage(m.at ? 14 : 45); return { t: him.t, door }; }
+    if (him) { this.captive.damage(m.at ? 14 : 45); this.fx('blood', o, d, him.t, null, { m: 'captive', kill: this.captive.dead, i: m.i }); return { t: him.t, door }; }
     if (best) {
       const e = best.e, un = e.state !== 'combat' && e.state !== 'ambush', plate = e.heavy && best.part !== 'legs'; e.damage(m[best.part] * (m.at ? m.at(best.t) : 1) * k, p.x, p.z, best.part); if (e.dead && m.quiet && un) this.stats.quiet++;
-      this.fx(plate ? 'plate' : 'blood', o, d, best.t); if (m.i < 3) this.sound.at(plate ? 'impactMetal' : best.part === 'head' ? 'head' : 'flesh', e.x, 1.2, e.z, 1); this.hooks.mark?.(e.dead ? 'kill' : best.part); return { t: best.t, e, part: best.part, door };
+      this.fx(plate ? 'plate' : 'blood', o, d, best.t, null, { e, part: best.part, i: m.i, hard: m.at ? 1.5 : 1 }); if (m.i < 3) this.sound.at(plate ? 'impactMetal' : best.part === 'head' ? 'head' : 'flesh', e.x, 1.2, e.z, 1); this.hooks.mark?.(e.dead ? 'kill' : best.part); return { t: best.t, e, part: best.part, door };
     }
     if (wall.hit && !(door && wall === first)) { const [x, y, z] = on(wall.t); if (m.i < 7) this.fx('hole', o, d, wall.t, wall.n); if (m.i < 2) this.sound.at({ metal: 'impactMetal', wood: 'impactWood' }[wall.mat] || 'impact', x, y, z, 0.55); if (!m.i) this.noise(x, z, NOISE.impact, 'impact'); }
     return { t: first.t, door };
