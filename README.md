@@ -1,4 +1,4 @@
-# CORNERED
+<img width="1920" height="1080" alt="03-facility-shootout" src="https://github.com/user-attachments/assets/e92e7634-04aa-45e9-9dbb-63618a77154d" /># CORNERED
 <img width="1920" height="1080" alt="banner-1920x1080" src="https://github.com/user-attachments/assets/736ce886-62bf-4d27-835b-297b845cda9e" />
 
 A first-person tactical shooter that runs in the browser. Seven maps and a set of training rooms, eight kinds of job that sometimes go wrong, limited bullets, and enemies you find by ear. No two runs are laid out the same.
@@ -84,3 +84,12 @@ Moving a wall, prop or lamp makes the baked light in `lm/` out of date, and the 
 The number is rays per point: 12 for a quick look, 64 for the real thing. Each map at 64 takes about a quarter of an hour on two cores. Give the numbers of the maps to bake only those: `sh all.sh 64 "3 4"`.
 
 See `CREDITS.md` for where everything came from.
+<img width="1920" height="1080" alt="02-captain-and-bodyguards" src="https://github.com/user-attachments/assets/7fb2850a-30ce-4ecd-87e7-11d5953f0c83" />
+<img width="1920" height="1080" alt="03-facility-shootout" src="https://github.com/user-attachments/assets/c03f0e9a-413e-4f1f-b459-f4e22ce78bbe" />
+<img width="1920" height="1080" alt="15-station" src="https://github.com/user-attachments/assets/96281ba5-fc38-462a-8e2f-73a062abbc24" />
+<img width="1920" height="1080" alt="16-cold-store" src="https://github.com/user-attachments/assets/9aba51bc-6da6-4a5d-a088-bb3e354f0801" />
+<img width="1920" height="1080" alt="08-station-third-person" src="https://github.com/user-attachments/assets/961b2054-70e9-4bce-9305-36ee5859156c" />
+<img width="1920" height="1080" alt="10-tower-power-cut" src="https://github.com/user-attachments/assets/55c0a500-f155-4234-8250-cf926e08d24e" />
+<img width="1920" height="1080" alt="11-marksman-laser" src="https://github.com/user-attachments/assets/21b7467a-baae-442d-bb80-729651530695" />
+<img width="1920" height="1080" alt="06-bomb-two-seconds-left" src="https://github.com/user-attachments/assets/85fac85c-a8b1-4417-b18d-139bd01d9483" />
+
